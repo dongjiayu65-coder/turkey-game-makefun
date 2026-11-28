@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Gobble Getaway — a turkey escape game</title>
+<style>
+  html, body {
+    margin: 0; height: 100%; overflow: hidden; background: #191423;
+  }
+  body {
+    display: flex; align-items: center; justify-content: center;
+  }
+  #game {
+    width: min(100vw, 160vh); height: auto; aspect-ratio: 1280 / 800;
+    display: block; touch-action: none; cursor: crosshair;
+    box-shadow: 0 0 0 4px #3a2a1a, 0 18px 60px rgba(0, 0, 0, 0.55);
+    background: #c8a165;
+  }
+  /* Read aloud, never shown: the status line screen readers announce. */
+  #status {
+    position: absolute; width: 1px; height: 1px; overflow: hidden;
+    clip-path: inset(50%); white-space: nowrap;
+  }
+</style>
+</head>
+<body>
+<canvas id="game" width="1280" height="800" aria-label="Gobble Getaway: you are Tom the turkey. Move the mouse to run, dash with Space or click, and escape through the gate before the oven hits 425 degrees."></canvas>
+<p id="status" role="status" aria-live="polite">Gobble Getaway: a turkey escape game. Press the Fly the Coop button to play.</p>
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>
