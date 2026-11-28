@@ -485,6 +485,20 @@ function stageScene(world, name) {
     // Step until the poke lands: Tom sits 4px outside the arc — d = 4.
     for (let i = 0; i < 90 && !h.resolved; i++) stepWorld(world, STEP);
     world.frozen = true;
+  } else if (name === 'run') {
+    world.time = 6;
+    t.x = 560; t.y = 430;
+    world.input.x = 980; world.input.y = 380;
+    for (let i = 0; i < 40; i++) stepWorld(world, STEP);
+    world.frozen = true;
+  } else if (name === 'dash') {
+    world.time = 6;
+    t.x = 520; t.y = 440;
+    world.input.x = 940; world.input.y = 400;
+    for (let i = 0; i < 24; i++) stepWorld(world, STEP);
+    tryDash(world);
+    for (let i = 0; i < 3; i++) stepWorld(world, STEP);
+    world.frozen = true;
   } else if (name === 'turbo') {
     world.time = 40;
     const fred = world.enemies[0];

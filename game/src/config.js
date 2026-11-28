@@ -195,6 +195,7 @@ export const SKY_KEYS = [
 ];
 
 export const PALETTE = {
+  outline: '#3A2A1A',          // the one outline colour for everything (was missing: every PALETTE.outline stroke silently fell back to leftover canvas state)
   dirt: '#C8A165',
   dirtSpot: '#B08A50',
   grass: '#7FB347',

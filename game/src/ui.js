@@ -539,8 +539,8 @@ export function drawLoseScene(ctx, world) {
     ctx.strokeStyle = PALETTE.outline;
     ctx.lineWidth = 2.4;
     ctx.beginPath();
-    ctx.moveTo(203, 480); ctx.lineTo(215, 480);
-    ctx.moveTo(219, 479); ctx.lineTo(229, 479);
+    ctx.moveTo(203, 475); ctx.lineTo(215, 475);
+    ctx.moveTo(219, 474); ctx.lineTo(229, 474);
     ctx.stroke();
   }
   settlementPanel(ctx, world, STR.LOSE_TITLE, STR.LOSE_SUB);

@@ -1037,11 +1037,13 @@ export function drawEnemy(ctx, world, e) {
 
 export function drawTurkey(ctx, world, t) {
   const moving = t.speedNow > 14;
-  const legSwing = moving ? Math.sin(t.legPhase) * 7 : 0;
+  const dashing = t.isDashing();
+  const turbo = t.turboT > 0;
+  const rt = world.realTime;
   ctx.save();
   ctx.translate(t.x, t.y);
 
-  // Dash cooldown ring under Tom's feet.
+  // Ground shadow + dash cooldown ring (unrotated, under everything).
   shadow(ctx, 0, 20, 24, 7);
   ctx.strokeStyle = 'rgba(58,42,26,0.35)';
   ctx.lineWidth = 3.5;
@@ -1052,125 +1054,209 @@ export function drawTurkey(ctx, world, t) {
   ctx.arc(0, 4, 17, -Math.PI / 2, -Math.PI / 2 + cdFrac * Math.PI * 2);
   ctx.stroke();
 
+  // Idle bob / running bounce (world-vertical, so before the facing turn).
+  const bob = moving ? Math.sin(t.legPhase * 2) * 0.9 : Math.sin(rt * 2.4) * 1.3;
+  ctx.translate(0, bob);
+
   const face = t.face;
   ctx.rotate(face + Math.PI / 2); // draw Tom facing "up", rotate to facing
 
-  // Squash and stretch on the dash.
-  if (t.squash > 0) {
-    const s = t.squash;
-    ctx.scale(1 - 0.16 * s, 1 + 0.20 * s);
-  }
-
-  const blink = t.iframeT > 0 && !t.isDashing() && Math.sin(world.realTime * 26) > 0;
+  const blink = t.iframeT > 0 && !dashing && Math.sin(rt * 26) > 0;
   if (blink) ctx.globalAlpha = 0.35;
 
-  const turbo = t.turboT > 0;
   const bodyCol = turbo ? '#F5A623' : PALETTE.turkeyBody;
   const hiCol = turbo ? '#FFD23F' : PALETTE.turkeyHi;
+  const darkCol = turbo ? '#D9830D' : PALETTE.turkeyBodyDark;
+  const headCol = turbo ? '#FFC531' : '#8A5632';
   const fanCols = turbo
-    ? ['#FF8A3A', '#FFC531', '#FF6B2B']
+    ? ['#FFC531', '#FFDE6E', '#FFF0B3']
     : [PALETTE.featherA, PALETTE.featherB, PALETTE.featherC];
+  const fanBands = turbo
+    ? ['#FF8A3A', '#FFB03A', '#FFC531']
+    : ['#A63A1C', '#C77F22', '#D9B84A'];
 
-  // Tail fan: 7 broad feathers behind the body. The middle three are the
-  // life feathers — big and saturated; losing one leaves a visible stub.
-  const fanSpread = 2.05; // radians across the fan
-  for (let i = 0; i < 7; i++) {
+  // How freaked Tom is right now: a full meter, a live dash and turbo all
+  // flare the fan wider; the title / end hero poses get a proud spread too.
+  const heroPose = world.state !== 'playing';
+  const flare = clamp(
+    (t.freak / CFG.FREAK_MAX) * 0.45 + (dashing ? 0.55 : 0) +
+    (turbo ? 0.35 : 0) + (heroPose ? 0.3 : 0), 0, 1);
+
+  // ---- the tail fan: the hero feature ------------------------------------
+  // Seven outlined teardrop feathers fanned ~150 degrees behind the body,
+  // total width about 1.7x the body. The middle three are the life
+  // feathers; losing one leaves a visible stub. The fan sways against the
+  // motion, wiggles on its own every few seconds, and flares when freaked.
+  const wiggleBurst = Math.pow(Math.max(0, Math.sin(rt * 0.45)), 6) * Math.sin(rt * 11) * 0.07;
+  const fanSway = Math.sin(rt * (moving ? 7 : 2.1)) * (moving ? 0.03 : 0.045) + wiggleBurst;
+  const spread = 2.62 * (1 + 0.17 * flare); // radians across the fan
+  const featherOrder = [0, 6, 1, 5, 2, 4, 3]; // centre feather last, on top
+  for (const i of featherOrder) {
     const frac = i / 6 - 0.5;
-    const a = frac * fanSpread;
+    const a = frac * spread + fanSway + Math.sin(rt * 3 + i * 1.7) * 0.012;
     const isLife = i >= 2 && i <= 4;
-    const lifeIndex = i - 2; // 0,1,2 from the left of the life trio
-    const lost = isLife && lifeIndex >= t.feathers;
-    const len = lost ? 15 : (isLife ? 52 : 42);
-    const wid = isLife ? 13 : 10.5;
-    const fx0 = Math.sin(a) * 4;
-    const fy0 = 6;
-    const tx = fx0 + Math.sin(a) * len;
-    const ty = fy0 + Math.cos(a) * len * 0.92;
+    const lost = isLife && (i - 2) >= t.feathers;
+    const len = lost ? 15 : 48 - Math.abs(frac) * 13;
+    const wid = lost ? 9 : 16.5 - Math.abs(frac) * 3;
+    const dx = Math.sin(a); const dy = Math.cos(a);   // feather direction
+    const px = dy; const py = -dx;                    // perpendicular
+    const bx = dx * 5; const by = 12 + dy * 2;        // base, tucked at the rump
+    const txp = bx + dx * len; const typ = by + dy * len; // tip
     ctx.fillStyle = lost ? '#8A7360' : fanCols[i % 3];
     ctx.beginPath();
-    ctx.ellipse((fx0 + tx) / 2, (fy0 + ty) / 2, wid / 2 + 3.4, len / 2, a, 0, Math.PI * 2);
+    ctx.moveTo(bx, by);
+    ctx.bezierCurveTo(
+      bx + dx * len * 0.22 + px * wid * 0.60, by + dy * len * 0.22 + py * wid * 0.60,
+      bx + dx * len * 0.74 + px * wid * 0.50, by + dy * len * 0.74 + py * wid * 0.50,
+      txp, typ);
+    ctx.bezierCurveTo(
+      bx + dx * len * 0.74 - px * wid * 0.50, by + dy * len * 0.74 - py * wid * 0.50,
+      bx + dx * len * 0.22 - px * wid * 0.60, by + dy * len * 0.22 - py * wid * 0.60,
+      bx, by);
+    ctx.closePath();
     ctx.fill();
+    outline(ctx, PALETTE.outline, 3);
     if (!lost) {
-      ctx.fillStyle = 'rgba(255,248,231,0.35)';
+      // Darker band across the tip third of the feather.
+      const b0x = bx + dx * len * 0.64; const b0y = by + dy * len * 0.64;
+      ctx.fillStyle = fanBands[i % 3];
       ctx.beginPath();
-      ctx.ellipse((fx0 + tx) / 2, (fy0 + ty) / 2, 2.2, len / 2 - 4, a, 0, Math.PI * 2);
+      ctx.moveTo(b0x, b0y);
+      ctx.bezierCurveTo(
+        b0x + dx * len * 0.10 + px * wid * 0.46, b0y + dy * len * 0.10 + py * wid * 0.46,
+        bx + dx * len * 0.86 + px * wid * 0.30, by + dy * len * 0.86 + py * wid * 0.30,
+        txp, typ);
+      ctx.bezierCurveTo(
+        bx + dx * len * 0.86 - px * wid * 0.30, by + dy * len * 0.86 - py * wid * 0.30,
+        b0x + dx * len * 0.10 - px * wid * 0.46, b0y + dy * len * 0.10 - py * wid * 0.46,
+        b0x, b0y);
+      ctx.closePath();
       ctx.fill();
+      if (turbo) {
+        // White-hot tip on every golden feather.
+        ctx.fillStyle = 'rgba(255,248,231,0.85)';
+        ctx.beginPath();
+        ctx.ellipse(bx + dx * len * 0.90, by + dy * len * 0.90,
+          wid * 0.16, len * 0.07, Math.atan2(dy, dx), 0, Math.PI * 2);
+        ctx.fill();
+      }
     }
   }
-  // White halo pass under the body so Tom pops off any background.
-  ctx.fillStyle = 'rgba(255,248,231,0.9)';
-  ctx.beginPath();
-  ctx.ellipse(0, -4, 31, 34, 0, 0, Math.PI * 2);
-  ctx.fill();
 
-  // Legs (behind the belly, scissoring as he runs).
-  ctx.strokeStyle = PALETTE.beak;
-  ctx.lineWidth = 4;
-  ctx.beginPath();
-  ctx.moveTo(-8, 18); ctx.lineTo(-8 + legSwing, 32);
-  ctx.moveTo(8, 18); ctx.lineTo(8 - legSwing, 32);
-  ctx.stroke();
+  // ---- legs and feet -------------------------------------------------------
+  // Two orange feet scissoring as he runs; tucked up under the body on a dash.
+  const legSwing = moving ? Math.sin(t.legPhase) * 5 : 0;
+  for (const side of [-1, 1]) {
+    const fx = side * 10;
+    const fy = dashing ? 23 : 31 + legSwing * side;
+    ctx.strokeStyle = PALETTE.beak;
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.moveTo(side * 8, 16);
+    ctx.lineTo(fx, fy - 2);
+    ctx.stroke();
+    ctx.fillStyle = PALETTE.beak;
+    ctx.beginPath();
+    ctx.ellipse(fx, fy, 6.4, 4.2, 0, 0, Math.PI * 2);
+    ctx.fill(); outline(ctx, PALETTE.outline, 1.6);
+    ctx.strokeStyle = '#C96A1B';
+    ctx.lineWidth = 1.8;
+    ctx.beginPath();
+    ctx.moveTo(fx - 3.4, fy - 2.4); ctx.lineTo(fx - 4.6, fy - 6.4);
+    ctx.moveTo(fx, fy - 3.4); ctx.lineTo(fx, fy - 7.6);
+    ctx.moveTo(fx + 3.4, fy - 2.4); ctx.lineTo(fx + 4.6, fy - 6.4);
+    ctx.stroke();
+  }
 
-  // Pear body.
+  // ---- body ------------------------------------------------------------------
+  // Plump round body with a lighter chest. The dash stretch applies to the
+  // body only — fan and head are drawn unscaled, so Tom never turns into a
+  // horizontal potato.
+  ctx.save();
+  if (t.squash > 0) {
+    const s = t.squash;
+    ctx.scale(1 - 0.10 * s, 1 + 0.13 * s);
+  }
   ctx.fillStyle = bodyCol;
   ctx.beginPath();
-  ctx.ellipse(0, -2, 27, 31, 0, 0, Math.PI * 2);
-  ctx.fill();
-  outline(ctx, PALETTE.outline, 3);
-  // Belly patch.
+  ctx.ellipse(0, 0, 25, 27, 0, 0, Math.PI * 2);
+  ctx.fill(); outline(ctx, PALETTE.outline, 3);
+  // Chest / belly highlight.
   ctx.fillStyle = hiCol;
   ctx.beginPath();
-  ctx.ellipse(0, 8, 16, 18, 0, 0, Math.PI * 2);
+  ctx.ellipse(0, 9, 14.5, 15.5, 0, 0, Math.PI * 2);
   ctx.fill();
-  // Wing, flapping as he runs.
-  const flap = moving ? Math.sin(t.legPhase * 1.0) * 0.24 : Math.sin(world.realTime * 2.4) * 0.05;
+  // Side wing, a shade darker than the body; flaps hard while dashing.
+  const flap = dashing ? Math.sin(rt * 34) * 0.38
+    : moving ? Math.sin(t.legPhase) * 0.22
+    : Math.sin(rt * 2.4) * 0.05;
   ctx.save();
-  ctx.translate(-20, 0);
-  ctx.rotate(-0.5 + flap);
+  ctx.translate(-20, 1);
+  ctx.rotate(-0.45 + flap);
+  ctx.fillStyle = darkCol;
+  ctx.beginPath();
+  ctx.ellipse(0, 0, 8.5, 15.5, 0, 0, Math.PI * 2);
+  ctx.fill(); outline(ctx, PALETTE.outline, 2.2);
   ctx.fillStyle = hiCol;
   ctx.beginPath();
-  ctx.ellipse(0, 0, 9, 17, 0, 0, Math.PI * 2);
-  ctx.fill(); outline(ctx, PALETTE.outline, 2.2);
+  ctx.ellipse(1.5, 1, 4.2, 9, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
   ctx.restore();
 
-  // Head, toward the facing (up in local space).
-  ctx.fillStyle = turbo ? '#F5A623' : '#7A4A2A';
+  // ---- neck and head -----------------------------------------------------------
+  // A short neck lifts the round head clear of the body so the silhouette
+  // never merges: big asymmetric eyes, an orange beak, red snood and wattle.
+  ctx.fillStyle = darkCol;
   ctx.beginPath();
-  ctx.arc(0, -30, 14.5, 0, Math.PI * 2);
-  ctx.fill(); outline(ctx, PALETTE.outline, 2.6);
-  // Snood + wattle.
+  ctx.ellipse(0, -24, 8, 10, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = headCol;
+  ctx.beginPath();
+  ctx.arc(0, -35, 13, 0, Math.PI * 2);
+  ctx.fill(); outline(ctx, PALETTE.outline, 3);
+  // Wattle: the red dangle at the front of the neck, beside the beak.
   ctx.fillStyle = PALETTE.wattle;
   ctx.beginPath();
-  ctx.ellipse(2.5, -22, 4.6, 8.5, 0.25, 0, Math.PI * 2);
-  ctx.fill();
+  ctx.ellipse(5, -25, 4.6, 7.2, 0.25, 0, Math.PI * 2);
+  ctx.fill(); outline(ctx, PALETTE.outline, 1.6);
   // Beak.
   ctx.fillStyle = PALETTE.beak;
   ctx.beginPath();
-  ctx.moveTo(-4.5, -33);
-  ctx.lineTo(4.5, -33);
-  ctx.lineTo(0, -42);
+  ctx.moveTo(-5.5, -39);
+  ctx.lineTo(5.5, -39);
+  ctx.lineTo(0, -52);
   ctx.closePath();
-  ctx.fill(); outline(ctx, PALETTE.outline, 1.8);
+  ctx.fill(); outline(ctx, PALETTE.outline, 2);
+  // Snood: the red noodle draped over the base of the beak.
+  ctx.fillStyle = PALETTE.wattle;
+  ctx.beginPath();
+  ctx.ellipse(3.2, -44, 3.4, 7, 0.35, 0, Math.PI * 2);
+  ctx.fill(); outline(ctx, PALETTE.outline, 1.6);
   // Eyes: asymmetric on purpose — the big one is 1.4x the small one, and
   // both pupils track the cursor (in the head's rotated local frame).
   const worldLook = Math.atan2(world.input.y - t.y, world.input.x - t.x);
   const localLook = worldLook - face;
   const lookX = clamp(Math.sin(localLook) * 2.4, -2.6, 2.6);
   const lookY = clamp(-Math.cos(localLook) * 2.4, -2.6, 2.6);
+  const eyeScale = 1 + 0.13 * flare;
   ctx.fillStyle = PALETTE.ivory;
-  ctx.beginPath(); ctx.arc(-6, -33, 6.4, 0, Math.PI * 2); ctx.fill();
-  ctx.beginPath(); ctx.arc(6.4, -32, 4.6, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.arc(-6, -38, 6.2 * eyeScale, 0, Math.PI * 2); ctx.fill(); outline(ctx, PALETTE.outline, 1.3);
+  ctx.beginPath(); ctx.arc(6.4, -37, 4.5 * eyeScale, 0, Math.PI * 2); ctx.fill(); outline(ctx, PALETTE.outline, 1.3);
   ctx.fillStyle = PALETTE.outline;
-  ctx.beginPath(); ctx.arc(-6 + lookX, -33 + lookY, 3, 0, Math.PI * 2); ctx.fill();
-  ctx.beginPath(); ctx.arc(6.4 + lookX, -32 + lookY, 2.1, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.arc(-6 + lookX, -38 + lookY, 3, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.arc(6.4 + lookX, -37 + lookY, 2.1, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = PALETTE.ivory;
+  ctx.beginPath(); ctx.arc(-7 + lookX, -39 + lookY, 1.1, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.arc(5.6 + lookX, -38 + lookY, 0.8, 0, Math.PI * 2); ctx.fill();
   if (turbo) {
     // Fire in the eyes, literally.
     ctx.fillStyle = '#FF5A1F';
     for (const ex of [-6, 6.4]) {
       ctx.beginPath();
-      ctx.moveTo(ex - 3.4, -40);
-      ctx.lineTo(ex, -49 - Math.sin(world.realTime * 17 + ex) * 2);
-      ctx.lineTo(ex + 3.4, -40);
+      ctx.moveTo(ex - 3.4, -45);
+      ctx.lineTo(ex, -54 - Math.sin(rt * 17 + ex) * 2);
+      ctx.lineTo(ex + 3.4, -45);
       ctx.closePath();
       ctx.fill();
     }
@@ -1179,13 +1265,13 @@ export function drawTurkey(ctx, world, t) {
     // The dreaded tofurkey hood.
     ctx.fillStyle = '#69A84F';
     ctx.beginPath();
-    ctx.arc(0, -31, 16.5, Math.PI * 0.95, Math.PI * 2.05);
+    ctx.arc(0, -36, 15.5, Math.PI * 0.95, Math.PI * 2.05);
     ctx.fill(); outline(ctx, PALETTE.outline, 2.2);
   }
   if (t.hurtT > 0) {
     ctx.fillStyle = `rgba(230,51,42,${0.4 * (t.hurtT / 0.35)})`;
     ctx.beginPath();
-    ctx.ellipse(0, -4, 29, 33, 0, 0, Math.PI * 2);
+    ctx.ellipse(0, -6, 27, 40, 0, 0, Math.PI * 2);
     ctx.fill();
   }
   ctx.restore();
@@ -1194,7 +1280,7 @@ export function drawTurkey(ctx, world, t) {
   if (t.freak >= CFG.FREAK_MAX && t.turboT <= 0 && !t.dead) {
     ctx.fillStyle = PALETTE.gold;
     for (let i = 0; i < 2; i++) {
-      const a = world.realTime * 3.4 + i * Math.PI;
+      const a = rt * 3.4 + i * Math.PI;
       const sx = t.x + Math.cos(a) * 36;
       const sy = t.y - 18 + Math.sin(a) * 12;
       ctx.beginPath();
